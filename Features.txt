@@ -1,0 +1,1167 @@
+
+MEMBER 1  FEATURE 1 :
+ CREATE OR REPLACE PROCEDURE add_user (
+ p_name VARCHAR,
+ p_institution_id INT,
+ p_address VARCHAR,
+ p_zip INT,
+ p_email VARCHAR,
+ p_country VARCHAR
+) IS
+ existing_user_id INT;
+BEGIN
+ -- Check if user with the same email exists
+ BEGIN
+   SELECT personid INTO existing_user_id
+   FROM person
+   WHERE email = p_email;
+ EXCEPTION
+   WHEN NO_DATA_FOUND THEN
+     existing_user_id := NULL;  -- Set the variable to NULL if no user is found
+ END;
+ 
+ IF existing_user_id IS NOT NULL THEN
+   -- If user exists, update the address, zip, and country
+   UPDATE person
+   SET address = p_address, zip = p_zip, pcountry = p_country
+   WHERE personid = existing_user_id;
+   DBMS_OUTPUT.PUT_LINE('The user already exists. Updated the address, zipcode, and country.');
+ ELSE
+   -- If no user exists, create a new user
+   INSERT INTO person (personid, iid, pname, address, zip, email, pcountry)
+   VALUES (user_seq.NEXTVAL, p_institution_id, p_name, p_address, p_zip, p_email, p_country);
+   DBMS_OUTPUT.PUT_LINE('New user created with ID: ' || user_seq.CURRVAL);
+ END IF;
+END add_user;
+/
+BEGIN
+ add_user('John Doe', 1, '123 Main St', 12345, 'john.doe@example.com', 'USA');
+ add_user('bob' , '1', '108 Mellor Ave' , '21228' , 'bob@gmail.com' , 'USA' );
+END;
+/
+
+
+
+
+ FEATURE 2 : -- Create a procedure to add roles for a user at a conference
+CREATE OR REPLACE PROCEDURE add_user_roles(
+   p_user_id IN INT,
+   p_conference_id IN INT,
+   p_roles IN SYS.ODCIVARCHAR2LIST -- Oracle VARRAY type for roles
+) AS
+   v_user_exists INT;
+   v_conference_exists INT;
+   v_role_exists INT;
+BEGIN
+   -- Check if the user exists
+   SELECT COUNT(*)
+   INTO v_user_exists
+   FROM person
+   WHERE personid = p_user_id;
+ 
+   -- Check if the conference exists
+   SELECT COUNT(*)
+   INTO v_conference_exists
+   FROM conference
+   WHERE cid = p_conference_id;
+ 
+   -- If either user or conference does not exist, print a message and exit
+   IF v_user_exists = 0 OR v_conference_exists = 0 THEN
+       DBMS_OUTPUT.PUT_LINE('Invalid user or conference ID');
+       RETURN;
+   END IF;
+ 
+   -- Loop through each role in the input array
+   FOR i IN 1 .. p_roles.COUNT LOOP
+       -- Check if the role already exists for the user at the conference
+       SELECT COUNT(*)
+       INTO v_role_exists
+       FROM roles
+       WHERE personid = p_user_id
+         AND cid = p_conference_id
+         AND role = p_roles(i);
+ 
+       -- If the role does not exist, insert it
+       IF v_role_exists = 0 THEN
+           INSERT INTO roles (personid, cid, role)
+           VALUES (p_user_id, p_conference_id, p_roles(i));
+           DBMS_OUTPUT.PUT_LINE('Role ' || p_roles(i) || ' added for user ' || p_user_id || ' at conference ' || p_conference_id);
+       ELSE
+           DBMS_OUTPUT.PUT_LINE('Role ' || p_roles(i) || ' already exists for user ' || p_user_id || ' at conference ' || p_conference_id);
+       END IF;
+   END LOOP;
+END;
+/
+ 
+-- Example calls to the procedure for different cases
+ 
+-- Case 1: Valid user and conference, new roles
+EXEC add_user_roles(1, 1, SYS.ODCIVARCHAR2LIST('participant', 'reviewer'));
+ 
+-- Case 2: Valid user and conference, existing role
+EXEC add_user_roles(2, 1, SYS.ODCIVARCHAR2LIST('reviewer'));
+ 
+-- Case 3: Invalid user or conference
+EXEC add_user_roles(1, 1, SYS.ODCIVARCHAR2LIST('organizer'));
+EXEC add_user_roles(3, 1, SYS.ODCIVARCHAR2LIST('organizer'));
+EXEC add_user_roles(1, 99, SYS.ODCIVARCHAR2LIST('organizer'));
+
+ 
+
+
+
+
+MEMBER 2:  FEATURE 3:
+ CREATE OR REPLACE PROCEDURE add_paper (
+ p_conference_id INT,
+ p_title VARCHAR,
+ p_submit_time TIMESTAMP,
+ p_author_ids SYS.ODCINUMBERLIST,
+ p_topic_ids SYS.ODCINUMBERLIST
+) AS
+ v_paper_id INT;
+ v_paper_exists INT;
+ v_conference_exists INT;
+ v_topic_exists INT;
+ v_author_exists INT;
+ 
+BEGIN
+ -- Check if the conference ID is valid
+ SELECT COUNT(*) INTO v_conference_exists
+ FROM conference
+ WHERE cid = p_conference_id;
+ 
+ IF v_conference_exists = 0 THEN
+   DBMS_OUTPUT.PUT_LINE('Invalid conference ID');
+   RETURN;
+ END IF;
+ 
+ -- Check if a paper with the same title exists for the conference
+ SELECT COUNT(*) INTO v_paper_exists
+ FROM paper
+ WHERE cid = p_conference_id
+   AND ptitle = p_title;
+ 
+ IF v_paper_exists > 0 THEN
+   -- Get the paper ID of the existing paper
+   SELECT paperid INTO v_paper_id
+   FROM paper
+   WHERE cid = p_conference_id
+     AND ptitle = p_title;
+ 
+   -- Update the submission time
+   UPDATE paper
+   SET submittime = p_submit_time
+   WHERE paperid = v_paper_id;
+ 
+   DBMS_OUTPUT.PUT_LINE('Paper exists, updated its information');
+ ELSE
+   -- Insert a new paper
+   SELECT NVL(MAX(paperid), 0) + 1 INTO v_paper_id
+   FROM paper;
+ 
+   INSERT INTO paper (paperid, ptitle, cid, submittime, status)
+   VALUES (v_paper_id, p_title, p_conference_id, p_submit_time, 1);
+ 
+   DBMS_OUTPUT.PUT_LINE('New paper inserted');
+ END IF;
+ 
+ -- Insert paper-topic pairs
+ FOR i IN 1..p_topic_ids.COUNT LOOP
+   -- Check if the topic exists
+   SELECT COUNT(*) INTO v_topic_exists
+   FROM topic
+   WHERE tid = p_topic_ids(i);
+ 
+   IF v_topic_exists > 0 THEN
+     -- Insert into papertopic if the topic exists and the pair doesn't already exist
+     INSERT INTO papertopic (paperid, tid)
+     SELECT v_paper_id, p_topic_ids(i)
+     FROM DUAL
+     WHERE NOT EXISTS (
+       SELECT 1
+       FROM papertopic
+       WHERE paperid = v_paper_id
+         AND tid = p_topic_ids(i)
+     );
+ 
+     DBMS_OUTPUT.PUT_LINE('Topic inserted for paper');
+   ELSE
+     DBMS_OUTPUT.PUT_LINE('Topic ID ' || p_topic_ids(i) || ' does not exist');
+   END IF;
+ END LOOP;
+ 
+ -- Delete existing author entries for the paper
+ DELETE FROM author
+ WHERE paperid = v_paper_id;
+ 
+ -- Insert new author entries
+ FOR i IN 1..p_author_ids.COUNT LOOP
+   -- Check if the author exists
+   SELECT COUNT(*) INTO v_author_exists
+   FROM person
+   WHERE personid = p_author_ids(i);
+ 
+   IF v_author_exists > 0 THEN
+     -- Insert the new author with the correct order
+     INSERT INTO author (paperid, personid, author_order)
+     VALUES (v_paper_id, p_author_ids(i), i);
+ 
+     DBMS_OUTPUT.PUT_LINE('Author inserted for paper');
+   ELSE
+     DBMS_OUTPUT.PUT_LINE('Author ID ' || p_author_ids(i) || ' does not exist');
+   END IF;
+ END LOOP;
+ 
+ -- Commit the changes
+ COMMIT;
+ 
+ DBMS_OUTPUT.PUT_LINE('Paper submission process completed');
+END;
+/
+ 
+ 
+SET SERVEROUTPUT ON;
+ 
+BEGIN
+   add_paper(
+       p_conference_id => 1,  -- Valid conference ID
+       p_title => 'New Advances in AI',  -- New paper title
+       p_submit_time => TO_TIMESTAMP ('2024-12-10 10:00:00', 'YYYY-MM-DD HH24:MI:SS'),  -- Submit time
+       p_author_ids => SYS.ODCINUMBERLIST (1, 2),  -- Array of author IDs
+       p_topic_ids => SYS.ODCINUMBERLIST (1, 4)  -- Array of topic IDs
+   );
+END;
+/
+ 
+BEGIN
+   add_paper(
+       p_conference_id => 2,  -- Valid conference ID
+       p_title => 'Healthcare Innovations',  -- New paper title
+       p_submit_time => TO_TIMESTAMP ('2024-12-15 11:00:00', 'YYYY-MM-DD HH24:MI:SS'),  -- Submit time
+       p_author_ids => SYS.ODCINUMBERLIST (3, 4),  -- Array of author IDs
+       p_topic_ids => SYS.ODCINUMBERLIST (3)  -- Array of topic IDs
+   );
+END;
+/
+ 
+BEGIN
+   add_paper(
+       p_conference_id => 3,  -- Valid conference ID
+       p_title => 'Robotics in Modern Era',  -- New paper title
+       p_submit_time => TO_TIMESTAMP ('2024-12-20 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),  -- Submit time
+       p_author_ids => SYS.ODCINUMBERLIST (5, 6),  -- Array of author IDs
+       p_topic_ids => SYS.ODCINUMBERLIST (5)  -- Array of topic IDs
+   );
+END;
+/
+ 
+BEGIN
+   add_paper(
+       p_conference_id => 5,  -- Valid conference ID
+       p_title => 'Quantum Computing INTROs',  -- New paper title
+       p_submit_time => TO_TIMESTAMP ('2024-12-25 13:00:00', 'YYYY-MM-DD HH24:MI:SS'),  -- Submit time
+       p_author_ids => SYS.ODCINUMBERLIST (1, 4),  -- Array of author IDs
+       p_topic_ids => SYS.ODCINUMBERLIST (3)  -- Array of topic IDs
+   );
+END;
+/
+BEGIN
+   add_paper(
+       p_conference_id => 1,
+       p_title => 'New Advances in AI',
+       p_submit_time => TO_TIMESTAMP ('2024-12-10 10:00:00', 'YYYY-MM-DD HH24:MI:SS'),
+       p_author_ids => SYS.ODCINUMBERLIST (1, 2),
+       p_topic_ids => SYS.ODCINUMBERLIST (1, 4)
+   );
+END;
+/
+ 
+ 
+
+
+
+ 
+ 
+ MEMBER 3: 
+FEATURE 4:
+
+set serveroutput on;
+create or replace procedure list_paper(c_id int, t_id int)
+AS
+
+v_count int;
+c_count int;
+
+Cursor C1
+is 
+select P.paperid, P.ptitle 
+from conference C,topic T,paper P, papertopic PT
+where c_id = C.cid and t_id = T.tid
+and C.cid = P.cid and T.tid = PT.tid and P.paperid = PT.paperid;
+
+Begin
+-- check validation for cid and tid
+select count(*) into v_count from conference where cid = c_id;
+if v_count = 0
+    then dbms_output.put_line('Invalid conference ID');
+else 
+select count(*) into c_count from topic where tid = t_id;
+if c_count = 0
+    then dbms_output.put_line('Invalid topic ID');
+else 
+for item in C1
+loop
+dbms_output.put_line('The paper ID is ' || item.paperid || ' and the paper title is '|| item.ptitle|| '.');
+end loop;
+end if;
+end if;
+end;
+/
+-- regular case
+exec list_paper(1,1);
+-- special case, invalid conference id
+exec list_paper(10,1);
+-- special case, invalid topic id 
+exec list_paper(1,11);
+
+
+
+FEATURE 5:
+
+set serveroutput on;
+drop sequence bidid_seq;
+create sequence bidid_seq start with 6;
+
+create or replace type paperidstype as varray (50) of int;  -- create a varray to store the list of paper ids 
+/
+
+create or replace procedure enter_bids (person_id int, paper_ids paperidstype)
+as
+v_count int;
+c_count int;
+
+Begin
+select count(*) into v_count from person where personid = person_id;
+if v_count = 0
+    then dbms_output.put_line('Invalid user ID.');
+else 
+for i in 1.. paper_ids.count loop
+select count(*) into c_count from paper where paperid = paper_ids(i);
+if c_count = 0
+    then dbms_output.put_line('Invalid paper ID: ' || paper_ids(i));
+else 
+
+    insert into bid (bidid, personid, paperid)
+    values (bidid_seq.nextval, person_id, paper_ids(i));
+end if;
+end loop;
+end if;
+end;
+/
+-- regular case: 
+exec enter_bids(6,paperidstype(1,2,3));
+select * from bid;
+
+-- sepcial case: invalid user id 
+exec enter_bids(100, paperidstype(1,2,3));
+
+-- sepcial case: invalid paper id 
+exec enter_bids(1, paperidstype(100,2,3))
+
+
+
+
+
+
+
+  MEMBER 4:
+FEATURE 6  SET SERVEROUTPUT ON;
+CREATE OR REPLACE PROCEDURE enter_review (
+ p_user_id INT,
+ p_paper_id INT,
+ p_review_score NUMBER,
+ p_review_comment VARCHAR,
+ p_upload_time TIMESTAMP
+) AS v_conference_id INT;
+ 
+v_institution_id INT;
+ 
+v_review_id INT;
+ 
+v_coi_count INT;
+ 
+v_existing_review_id INT;
+ 
+BEGIN
+-- Check if user id and paper id are valid
+SELECT
+ COUNT(*) INTO v_review_id
+FROM
+ person,
+ paper
+WHERE
+ person.personid = p_user_id
+ AND paper.paperid = p_paper_id;
+ 
+IF v_review_id = 0 THEN DBMS_OUTPUT.PUT_LINE ('Invalid user id or paper id');
+ 
+RETURN;
+ 
+END IF;
+ 
+-- Check if the user has a 'Reviewer' role in the conference
+SELECT
+ COUNT(*) INTO v_review_id
+FROM
+ roles,
+ paper
+WHERE
+ roles.personid = p_user_id
+ AND roles.cid = paper.cid
+ AND paper.paperid = p_paper_id
+ AND roles.role = 'reviewer';
+ 
+IF v_review_id = 0 THEN DBMS_OUTPUT.PUT_LINE ('The user is not a reviewer.');
+ 
+RETURN;
+ 
+END IF;
+ 
+-- Check for conflict of interest
+SELECT
+ COUNT(*) INTO v_coi_count
+FROM
+ author a,
+ person p,
+ paper pa
+WHERE
+ a.paperid = p_paper_id
+ AND a.personid = p.personid
+ AND p.iid = (
+   SELECT
+     iid
+   FROM
+     person
+   WHERE
+     personid = p_user_id
+ );
+ 
+IF v_coi_count > 0 THEN DBMS_OUTPUT.PUT_LINE ('A COI exists');
+ 
+RETURN;
+ 
+END IF;
+ 
+-- Check if there is an existing review
+SELECT
+ rvid INTO v_existing_review_id
+FROM
+ review
+WHERE
+ personid = p_user_id
+ AND paperid = p_paper_id;
+ 
+IF v_existing_review_id IS NOT NULL THEN
+-- Update existing review
+UPDATE review
+SET
+ review_score = p_review_score,
+ comments = p_review_comment,
+ review_upload_time = p_upload_time
+WHERE
+ rvid = v_existing_review_id;
+ 
+DBMS_OUTPUT.PUT_LINE ('Update existing review');
+ 
+ELSE
+-- Insert new review
+SELECT
+ NVL (MAX(rvid), 0) + 1 INTO v_review_id
+FROM
+ review;
+ 
+INSERT INTO
+ review (
+   rvid,
+   personid,
+   paperid,
+   review_score,
+   comments,
+   review_upload_time
+ )
+VALUES
+ (
+   v_review_id,
+   p_user_id,
+   p_paper_id,
+   p_review_score,
+   p_review_comment,
+   p_upload_time
+ );
+ 
+DBMS_OUTPUT.PUT_LINE ('Review added');
+ 
+END IF;
+ 
+END;
+/
+-- Case 1: Invalid user id or paper id
+BEGIN enter_review (
+ 999,
+ 1,
+ 7,
+ 'Great paper',
+ TIMESTAMP '2024-10-01 10:00:00'
+);
+ 
+END;
+ 
+/
+-- Case 2: User is not a reviewer
+BEGIN enter_review (
+ 3,
+ 1,
+ 7,
+ 'Great paper',
+ TIMESTAMP '2024-10-01 10:00:00'
+);
+ 
+END;
+ 
+/
+-- Case 3: Conflict of Interest
+BEGIN enter_review (
+ 2,
+ 2,
+ 7,
+ 'Great paper',
+ TIMESTAMP '2024-10-01 10:00:00'
+);
+ 
+END;
+ 
+/
+-- Case 4: Update existing review
+BEGIN enter_review (
+ 2,
+ 1,
+ 8,
+ 'Updated review comment',
+ TIMESTAMP '2024-10-02 11:00:00'
+);
+ 
+END;
+ 
+/
+-- Case 5: Add new review
+BEGIN enter_review (
+ 4,
+ 8,
+ 9,
+ 'Excellent paperSS2',
+ TIMESTAMP '2024-10-03 12:00:00'
+);
+ 
+END;
+ 
+/
+-- Case 5: Add new review
+BEGIN enter_review (
+ 2,
+ 5,
+ 9,
+ 'VERY GOOD PAPERdd',
+ TIMESTAMP '2024-08-02 12:00:00'
+);
+ 
+END;
+/
+SELECT*FROM REVIEW;
+
+
+
+
+
+  MEMBER 5: FEATURE 7:  CREATE OR REPLACE PROCEDURE update_paper_status(
+   p_paper_id INT,
+   p_new_status INT
+) AS
+   v_avg_review_score NUMBER;
+   v_invalid_paper EXCEPTION;
+   v_message_body VARCHAR2(100);
+BEGIN
+   -- Check if the paper ID is valid
+   DECLARE
+       v_count INT;
+   BEGIN
+       SELECT COUNT(*)
+       INTO v_count
+       FROM paper
+       WHERE paperid = p_paper_id;
+ 
+       IF v_count = 0 THEN
+           RAISE v_invalid_paper;
+       END IF;
+   END;
+ 
+   -- Compute the average review score for the paper
+   SELECT AVG(review_score)
+   INTO v_avg_review_score
+   FROM review
+   WHERE paperid = p_paper_id;
+ 
+   -- Update the paper's average review score and status
+   UPDATE paper
+   SET avg_review_score = v_avg_review_score,
+       status = p_new_status
+   WHERE paperid = p_paper_id;
+ 
+   -- Insert a message for each author of the paper
+   FOR author_rec IN (
+       SELECT personid
+       FROM author
+       WHERE paperid = p_paper_id
+   ) LOOP
+       v_message_body := 'Paper ' || p_paper_id || ': status is updated to ' || p_new_status;
+       INSERT INTO message (mid, personid, mtime, mbody)
+       VALUES (
+           (SELECT NVL(MAX(mid), 0) + 1 FROM message),
+           author_rec.personid,
+           SYSTIMESTAMP,
+           v_message_body
+       );
+   END LOOP;
+ 
+   DBMS_OUTPUT.PUT_LINE('Paper status updated successfully.');
+ 
+EXCEPTION
+   WHEN v_invalid_paper THEN
+       DBMS_OUTPUT.PUT_LINE('Invalid paper ID');
+END;
+/
+ 
+-- Example call to the procedure
+-- Assuming paper ID 1 exists and we want to update its status to 4 (rejected)
+EXEC update_paper_status(1, 4);
+ 
+-- Verify the update
+SELECT * FROM paper;
+SELECT * FROM message;
+
+  FEATURE 8: CREATE OR REPLACE PROCEDURE register_user_for_conference(
+   p_user_id INT,
+   p_conference_id INT,
+   p_current_date DATE,
+   p_payment_status INT
+) AS
+   v_early_res_date DATE;
+   v_early_res_fee INT;
+   v_regular_res_fee INT;
+   v_registration_id INT;
+   v_message_id INT;
+   v_existing_registration INT;
+   v_registration_fee INT;
+BEGIN
+   -- Check if user ID and conference ID are valid
+   BEGIN
+       SELECT 1 INTO v_existing_registration FROM person WHERE personid = p_user_id;
+   EXCEPTION
+       WHEN NO_DATA_FOUND THEN
+           DBMS_OUTPUT.PUT_LINE('Invalid user ID');
+           RETURN;
+   END;
+ 
+   BEGIN
+       SELECT 1 INTO v_existing_registration FROM conference WHERE cid = p_conference_id;
+   EXCEPTION
+       WHEN NO_DATA_FOUND THEN
+           DBMS_OUTPUT.PUT_LINE('Invalid conference ID');
+           RETURN;
+   END;
+ 
+   -- Check for existing registration
+   SELECT COUNT(*)
+   INTO v_existing_registration
+   FROM registration
+   WHERE personid = p_user_id AND cid = p_conference_id;
+ 
+   IF v_existing_registration > 0 THEN
+       -- Update existing registration
+       UPDATE registration
+       SET payment_status = p_payment_status
+       WHERE personid = p_user_id AND cid = p_conference_id;
+ 
+       DBMS_OUTPUT.PUT_LINE('Updated status of an existing registration');
+   ELSE
+       -- Get conference registration details
+       SELECT early_res_date, early_res_fee, regular_res_fee
+       INTO v_early_res_date, v_early_res_fee, v_regular_res_fee
+       FROM conference
+       WHERE cid = p_conference_id;
+ 
+       -- Determine the registration fee
+       IF p_current_date <= v_early_res_date THEN
+           v_registration_fee := v_early_res_fee;
+       ELSE
+           v_registration_fee := v_regular_res_fee;
+       END IF;
+ 
+       -- Insert new registration
+       SELECT NVL(MAX(rsid), 0) + 1 INTO v_registration_id FROM registration;
+       INSERT INTO registration (rsid, cid, personid, registration_fee, payment_date, payment_status)
+       VALUES (v_registration_id, p_conference_id, p_user_id, v_registration_fee, p_current_date, p_payment_status);
+ 
+       -- Insert message
+       SELECT NVL(MAX(mid), 0) + 1 INTO v_message_id FROM message;
+       INSERT INTO message (mid, personid, mtime, mbody)
+       VALUES (v_message_id, p_user_id, SYSTIMESTAMP, 'You are registered with status ' || p_payment_status);
+   END IF;
+END;
+/
+-- Case 1: Invalid user ID
+BEGIN register_user_for_conference (99, 1, SYSDATE, 1);
+ 
+END;
+ 
+/
+-- Case 2: Invalid conference ID
+BEGIN register_user_for_conference (1, 99, SYSDATE, 1);
+ 
+END;
+ 
+/
+-- Case 3: Update status of an existing registration
+BEGIN register_user_for_conference (5, 3, SYSDATE, 4);
+ 
+END;
+ 
+/
+-- Case 4: New registration before early registration date
+BEGIN register_user_for_conference (2, 3, DATE '2024-12-01', 1);
+ 
+END;
+ 
+/
+-- Case 5: New registration after early registration date
+BEGIN register_user_for_conference (1, 3, DATE '2024-12-01', 1);
+ 
+END;
+/
+  
+
+
+
+
+ Group Features :   FEATURE 9 : SET SERVEROUTPUT ON;
+CREATE OR REPLACE PROCEDURE assign_paper_to_reviewer(
+   p_paper_id INT,
+   p_max_papers INT
+) AS
+   CURSOR reviewer_cursor IS
+       SELECT DISTINCT r.personid
+       FROM roles r
+       JOIN paper p ON r.cid = p.cid
+       LEFT JOIN author a ON a.paperid = p.paperid
+       WHERE r.role = 'reviewer'
+         AND p.paperid = p_paper_id
+         AND NOT EXISTS (
+             SELECT 1
+             FROM person pe
+             WHERE pe.personid = r.personid
+               AND pe.iid = a.personid
+         )
+         AND NOT EXISTS (
+             SELECT 1
+             FROM review rv
+             WHERE rv.personid = r.personid
+               AND rv.paperid = p.paperid
+         );
+ 
+   v_reviewer_id INT;
+   v_review_count INT;
+   v_bid_exists INT;
+   v_paper_exists INT;
+BEGIN
+   -- Check if paper ID is valid
+   SELECT COUNT(*)
+   INTO v_paper_exists
+   FROM paper
+   WHERE paperid = p_paper_id;
+ 
+   IF v_paper_exists = 0 THEN
+       DBMS_OUTPUT.PUT_LINE('Invalid paper ID');
+       RETURN;
+   END IF;
+ 
+   -- Loop through potential reviewers
+   OPEN reviewer_cursor;
+   LOOP
+       FETCH reviewer_cursor INTO v_reviewer_id;
+       EXIT WHEN reviewer_cursor%NOTFOUND;
+ 
+       -- Check review count for this reviewer
+       SELECT COUNT(*)
+       INTO v_review_count
+       FROM review
+       WHERE personid = v_reviewer_id
+         AND paperid IN (SELECT paperid FROM paper WHERE cid = (SELECT cid FROM paper WHERE paperid = p_paper_id));
+ 
+       IF v_review_count >= p_max_papers THEN
+           DBMS_OUTPUT.PUT_LINE('User ' || v_reviewer_id || ' has reached capacity');
+           CONTINUE;
+       END IF;
+ 
+       -- Check if the reviewer has bid for the paper
+       SELECT COUNT(*)
+       INTO v_bid_exists
+       FROM bid
+       WHERE personid = v_reviewer_id
+         AND paperid = p_paper_id;
+ 
+       IF v_bid_exists > 0 THEN
+           DBMS_OUTPUT.PUT_LINE('Assign to user ' || v_reviewer_id);
+           INSERT INTO review (rvid, personid, paperid, review_score, comments, review_upload_time)
+           VALUES ((SELECT NVL(MAX(rvid), 0) + 1 FROM review), v_reviewer_id, p_paper_id, NULL, NULL, NULL);
+           CLOSE reviewer_cursor;
+           RETURN;
+       END IF;
+   END LOOP;
+ 
+   CLOSE reviewer_cursor;
+ 
+   -- No one has bid for this paper
+   DBMS_OUTPUT.PUT_LINE('No one has bid for this paper');
+ 
+   -- Loop through potential reviewers again
+   OPEN reviewer_cursor;
+   LOOP
+       FETCH reviewer_cursor INTO v_reviewer_id;
+       EXIT WHEN reviewer_cursor%NOTFOUND;
+ 
+       -- Check review count for this reviewer
+       SELECT COUNT(*)
+       INTO v_review_count
+       FROM review
+       WHERE personid = v_reviewer_id
+         AND paperid IN (SELECT paperid FROM paper WHERE cid = (SELECT cid FROM paper WHERE paperid = p_paper_id));
+ 
+       IF v_review_count < p_max_papers THEN
+           DBMS_OUTPUT.PUT_LINE('User ' || v_reviewer_id || ' is assigned');
+           INSERT INTO review (rvid, personid, paperid, review_score, comments, review_upload_time)
+           VALUES ((SELECT NVL(MAX(rvid), 0) + 1 FROM review), v_reviewer_id, p_paper_id, NULL, NULL, NULL);
+           CLOSE reviewer_cursor;
+           RETURN;
+       END IF;
+   END LOOP;
+ 
+   CLOSE reviewer_cursor;
+ 
+   -- All reviewers have reached capacity
+   DBMS_OUTPUT.PUT_LINE('All reviewers have reached capacity');
+END;
+/
+SET SERVEROUTPUT ON;
+ 
+-- Case 1: Invalid paper ID
+BEGIN
+   assign_paper_to_reviewer(999, 3);
+END;
+/
+ 
+-- Case 2: Valid paper ID, reviewer has bid and not reached capacity
+BEGIN
+   assign_paper_to_reviewer(1, 3);
+END;
+/
+ 
+-- Case 3: Valid paper ID, no one has bid, but a reviewer is available
+BEGIN
+   assign_paper_to_reviewer(2, 3);
+END;
+/
+ 
+-- Case 4: Valid paper ID, all reviewers have reached capacity
+BEGIN
+   assign_paper_to_reviewer(3, 0);
+END;
+/
+
+
+  FEATURE 10:
+set serveroutput on;
+drop sequence message_seq;
+create sequence message_seq start with 6;
+create or replace procedure review_reminder (c_id int, i_time timestamp)
+as 
+
+v_count int;
+
+cursor the_reviews  -- print the reviews from the conference 
+is
+select comments -- the reviews from review table
+from review R, conference C, paper P
+where R.paperid = P.paperid and C.cid = P.cid
+and C.cid = c_id
+and (R.review_score is not null or R.comments is not null); -- aviod to print empty result for null comment
+
+cursor past_due_review -- check the reviews that are past due
+is
+select R.personid, C.ctitle, P.paperid
+from review R, paper P, conference C
+where R.paperid = P.paperid and C.cid = P.cid
+and C.cid = c_id
+and C.review_due_time < i_time
+and (R.review_score is null or R.comments is null);
+
+begin 
+select count(*) into v_count 
+from conference 
+where cid = c_id;
+
+if v_count = 0
+    then dbms_output.put_line('Invalid conference ID');
+else 
+    for item in the_reviews
+    loop
+    dbms_output.put_line('the reviews for conference ' || c_id || ' : ' || item. comments);
+    end loop;
+    
+    for item in past_due_review
+    loop
+    insert into message(mid, personid,mtime,mbody)
+    values  -- insert a new row to message table
+    (message_seq.NEXTVAL,
+     item.personid,
+     i_time,
+    'Your review for paper ' || item.paperid|| ' submitted to conference '|| 
+    item.ctitle|| ' is past due, please upload your review asap.');
+    
+    --reminder
+    dbms_output.put_line('Sent reminder to user ' || item.personid || ' for missing paper ' 
+    || item.paperid);
+    end loop; 
+    
+end if;
+end;
+/
+
+-- regular case: comments + past due review 
+exec review_reminder (1, timestamp '2026-01-01 12:00:00');
+select * from  message;
+
+-- regular case: no comments, but has past due review 
+exec review_reminder (2, timestamp '2026-01-01 12:00:00');
+select * from  message;
+
+-- regular case: has comments, no past due review 
+exec review_reminder (3, timestamp '2026-01-01 12:00:00');
+
+-- special case: invalid cid
+exec review_reminder (10, timestamp '2026-01-01 12:00:00');
+ 
+
+
+
+  FEATURE 11: set serveroutput on;
+CREATE OR REPLACE PROCEDURE send_reminder_to_authors(p_cid INT) AS
+   v_conference_title VARCHAR2(30);
+   v_early_res_date DATE;
+   v_paper_id INT;
+   v_author_id INT;
+   v_author_name VARCHAR2(30);
+   v_message_id INT;
+   v_count INT;
+BEGIN
+   -- Check if the conference ID is valid
+   SELECT COUNT(*)
+   INTO v_count
+   FROM conference
+   WHERE cid = p_cid;
+   
+   IF v_count = 0 THEN
+       DBMS_OUTPUT.PUT_LINE('Invalid conference ID');
+       RETURN;
+   END IF;
+ 
+   -- Get conference title and early registration date
+   SELECT ctitle, early_res_date
+   INTO v_conference_title, v_early_res_date
+   FROM conference
+   WHERE cid = p_cid;
+ 
+   -- Loop through each accepted paper of the conference
+   FOR paper_rec IN (
+       SELECT paperid
+       FROM paper
+       WHERE cid = p_cid AND status = 3 -- status 3 means accepted
+   ) LOOP
+       v_paper_id := paper_rec.paperid;
+ 
+       -- Check if any author has registered for the conference
+       SELECT COUNT(*)
+       INTO v_count
+       FROM author a
+       JOIN registration r ON a.personid = r.personid
+       WHERE a.paperid = v_paper_id AND r.cid = p_cid;
+ 
+       -- If no author has registered, send a reminder
+       IF v_count = 0 THEN
+           FOR author_rec IN (
+               SELECT a.personid, p.pname
+               FROM author a
+               JOIN person p ON a.personid = p.personid
+               WHERE a.paperid = v_paper_id
+           ) LOOP
+               v_author_id := author_rec.personid;
+               v_author_name := author_rec.pname;
+ 
+               -- Generate a new message ID
+               SELECT NVL(MAX(mid), 0) + 1 INTO v_message_id FROM message;
+ 
+               -- Insert a message for each author
+               INSERT INTO message (mid, personid, mtime, mbody)
+               VALUES (
+                   v_message_id,
+                   v_author_id,
+                   SYSTIMESTAMP,
+                   'Dear ' || v_author_name || ', your paper ' || v_paper_id ||
+                   ' has been accepted to Conference ' || v_conference_title ||
+                   ', please register by ' || TO_CHAR(v_early_res_date, 'YYYY-MM-DD')
+               );
+           END LOOP;
+       END IF;
+   END LOOP;
+END;
+/
+ 
+-- Example call to the procedure
+BEGIN
+   send_reminder_to_authors(5); -- Replace 1 with the desired conference ID
+END;
+/    FEATURE 12:                   FEATURE 13 :
+Set SERVEROUTPUT ON;
+CREATE
+OR REPLACE PROCEDURE print_conference_statistics AS BEGIN
+-- 1) Acceptance rate for each conference
+DBMS_OUTPUT.PUT_LINE ('Conference Title | Acceptance Rate');
+ 
+FOR rec IN (
+ SELECT
+   c.ctitle,
+   COUNT(
+     CASE
+       WHEN p.status = 3 THEN 1
+     END
+   ) / COUNT(p.paperid) * 100 AS acceptance_rate
+ FROM
+   conference c
+   LEFT JOIN paper p ON c.cid = p.cid
+ GROUP BY
+   c.ctitle
+) LOOP DBMS_OUTPUT.PUT_LINE (rec.ctitle || ' | ' || rec.acceptance_rate || '%');
+ 
+END LOOP;
+ 
+-- 2) Number of papers accepted, number of sessions, and number of users registered for each conference
+DBMS_OUTPUT.PUT_LINE (
+ 'Conference Title | Papers Accepted | Sessions | Users Registered'
+);
+ 
+FOR rec IN (
+ SELECT
+   c.ctitle,
+   COUNT(
+     DISTINCT CASE
+       WHEN p.status = 3 THEN p.paperid
+     END
+   ) AS papers_accepted,
+   COUNT(DISTINCT s.sid) AS sessions,
+   COUNT(DISTINCT r.personid) AS users_registered
+ FROM
+   conference c
+   LEFT JOIN paper p ON c.cid = p.cid
+   LEFT JOIN sessions s ON c.cid = s.cid
+   LEFT JOIN registration r ON c.cid = r.cid
+ GROUP BY
+   c.ctitle
+) LOOP DBMS_OUTPUT.PUT_LINE (
+ rec.ctitle || ' | ' || rec.papers_accepted || ' | ' || rec.sessions || ' | ' || rec.users_registered
+);
+ 
+END LOOP;
+ 
+-- 3) Number of papers submitted, accepted, and acceptance rate for each topic
+DBMS_OUTPUT.PUT_LINE (
+ 'Conference Title | Topic Name | Papers Submitted | Papers Accepted | Acceptance Rate'
+);
+ 
+FOR rec IN (
+ SELECT
+   c.ctitle,
+   t.tname,
+   COUNT(pt.paperid) AS papers_submitted,
+   COUNT(
+     CASE
+       WHEN p.status = 3 THEN pt.paperid
+     END
+   ) AS papers_accepted,
+   COUNT(
+     CASE
+       WHEN p.status = 3 THEN pt.paperid
+     END
+   ) / COUNT(pt.paperid) * 100 AS acceptance_rate
+ FROM
+   conference c
+   JOIN paper p ON c.cid = p.cid
+   JOIN papertopic pt ON p.paperid = pt.paperid
+   JOIN topic t ON pt.tid = t.tid
+ GROUP BY
+   c.ctitle,
+   t.tname
+) LOOP DBMS_OUTPUT.PUT_LINE (
+ rec.ctitle || ' | ' || rec.tname || ' | ' || rec.papers_submitted || ' | ' || rec.papers_accepted || ' | ' || rec.acceptance_rate || '%'
+);
+ 
+END LOOP;
+ 
+-- 4) For each user, total number of reviews completed and not completed
+DBMS_OUTPUT.PUT_LINE (
+ 'User Name | Reviews Completed | Reviews Not Completed'
+);
+ 
+FOR rec IN (
+ SELECT
+   p.pname,
+   COUNT(
+     CASE
+       WHEN r.review_score IS NOT NULL
+       AND r.comments IS NOT NULL THEN r.rvid
+     END
+   ) AS reviews_completed,
+   COUNT(
+     CASE
+       WHEN r.review_score IS NULL
+       OR r.comments IS NULL THEN r.rvid
+     END
+   ) AS reviews_not_completed
+ FROM
+   person p
+   LEFT JOIN review r ON p.personid = r.personid
+ GROUP BY
+   p.pname
+) LOOP DBMS_OUTPUT.PUT_LINE (
+ rec.pname || ' | ' || rec.reviews_completed || ' | ' || rec.reviews_not_completed
+);
+ 
+END LOOP;
+ 
+END;
+ 
+/
+-- Example call to the procedure
+BEGIN print_conference_statistics;
+ 
+END;
+ 
+/

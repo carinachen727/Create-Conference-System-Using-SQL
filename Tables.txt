@@ -1,0 +1,494 @@
+drop table message cascade constraints;
+drop table registration  cascade constraints;
+drop table review cascade constraints;
+drop table bid cascade constraints;
+drop table papertopic cascade constraints;
+drop table topic cascade constraints;
+drop table author cascade constraints;
+drop table paper cascade constraints;
+drop table roles cascade constraints;
+drop table sessions cascade constraints;
+drop table conference cascade constraints;
+drop table person cascade constraints;
+drop table institutions cascade constraints;
+
+-- institutions
+create table institutions
+(iid int,
+ iname varchar(50),
+ icountry varchar(50),
+ primary key(iid));
+ 
+ insert into institutions values
+ (1, 'UMBC', 'USA');
+ 
+ insert into institutions values 
+ (2, 'UMD', 'USA');
+ 
+ insert into institutions values 
+  (3, 'Oxford University', 'UK');
+  
+ insert into institutions values 
+ (4, 'Max Planck Society', 'Germany');
+   
+ insert into institutions values 
+ (5, 'National Institutes of Health', 'USA');
+
+ -- user table 
+ create table person  
+ (personid int, -- user id
+  iid int, -- insisution id 
+  pname varchar(30), -- user name
+  address varchar(50), -- user address 
+  zip int, -- user zipcode
+  email varchar(50), -- user email
+  pcountry varchar (50),  -- user country 
+  primary key(personid),
+  foreign key (iid) references institutions(iid));
+  
+  insert into person values 
+  (1,1, 'Bob', '108 Mellor Ave', '21228', 'bob@gmail.com', 'USA');
+  
+  insert into person values 
+  (2,2, 'Ann', '4803 Greenbelt Rd', '20740', 'ann@gmail.com', 'USA');
+  
+  insert into person values 
+  (3,2, 'Eric', '4912 Lincoln Ave', '20705', 'eric@gmail.com', 'USA');
+  
+  insert into person values 
+  (4,3, 'Jason', '6 Speedwell St', '70396', 'jason@gmail.com', 'UK');
+  
+  insert into person values 
+  (5,4, 'Loree', '93 Berliner St', '80085', 'loree@gmail.com', 'Germany');
+  
+  insert into person values
+  (6,5, 'Michael', '353 Howard Ave', '20850', 'michael@gmail.com', 'USA');
+
+  
+  --conference
+ create table conference 
+  (cid int, -- conference id
+   ctitle varchar(30), -- conference title 
+   cyear int, -- conference year
+   cstartdate date, -- start date 
+   cenddate date, -- end date 
+   submission_due_date timestamp, -- submission due date 
+   review_due_time timestamp, -- review due time
+   camera_ready_due_time timestamp, -- camrea ready due tiime 
+   ccity varchar(30), 
+   ccountry varchar(30),
+   early_res_date date, -- early registration date 
+   early_res_fee int,  -- early registration fee 
+   regular_res_fee int, -- regular registration fee 
+   primary key(cid));
+   
+   insert into conference values
+   (1, 'NeurIPS', '2024', date'2024-06-01', date '2024-06-05', 
+   timestamp '2024-01-15 23:59:00', timestamp'2024-02-28 23:59:00',
+   timestamp '2024-04-14 23:59:00', 'Baltimore','USA',
+   date '2024-04-01', 200,500);
+   
+    insert into conference values
+   (2, 'AMIA', '2024', date'2024-10-15', date '2024-10-17', 
+   timestamp '2024-05-15 23:59:00', timestamp'2024-06-30 23:59:00',
+   timestamp '2024-08-20 23:59:00', 'Boston','USA',
+   date '2024-08-15', 600,1000);
+   
+   insert into conference values
+   (3, 'ICRA', '2025', date'2025-01-30', date '2025-02-03', 
+   timestamp '2024-07-20 23:59:00', timestamp'2024-08-31 23:59:00',
+   timestamp '2024-11-15 23:59:00', 'Berlin','German',
+   date '2024-11-30', 300,600);
+   
+    insert into conference values
+   (4, 'APS March Meeting', '2025', date'2025-03-04', date '2025-03-08', 
+   timestamp '2024-10-01 23:59:00', timestamp'2024-11-18 23:59:00',
+   timestamp '2025-01-20 23:59:00', 'Minneapolis','USA',
+   date '2025-01-04', 200,400);
+   
+    insert into conference values
+   (5, 'ICA', '2025', date'2025-05-25', date '2025-05-30', 
+   timestamp '2024-12-10 23:59:00', timestamp'2025-01-31 23:59:00',
+   timestamp '2025-03-12 23:59:00', 'London','UK',
+   date '2025-03-20', 400,700);
+   
+   
+   --seesions
+   create table sessions
+   (sid int,
+    cid int,
+    personid int,
+    stitle varchar(100),
+    sstarttime timestamp,
+    sendtime timestamp,
+    primary key(sid),
+    foreign key(cid) references conference (cid),
+    foreign key (personid) references person (personid));
+    
+    -- conference 1 'NeurIPS'
+    -- person 1 as the seesion chair 
+    insert into sessions values
+    (1,1,1,'The Future of Quantum Computing', timestamp '2024-06-01 10:00:00',
+    timestamp '2024-06-01 12:00:00');
+    
+    -- person 2 as the session chair 
+    insert into sessions values
+    (2,1,2,'AI in Healthcare', timestamp '2024-06-02 11:00:00',
+    timestamp '2024-06-02 14:00:00');
+    
+     insert into sessions values
+    (3,1,2,'AI for Climate Change', timestamp '2024-06-05 9:00:00',
+    timestamp '2024-06-05 11:00:00');
+    
+    -- conference 2 'AMIA'
+    -- person 3 as the session chair 
+    insert into sessions values
+    (4, 2, 3, 'Predictive Analytics for Patient Outcomes', 
+    timestamp'2024-10-15 13:00:00', timestamp '2024-10-15 15:30:00');
+    
+    -- person 4 as the session chair 
+    insert into sessions values
+    (5, 2, 4, 'Big Data in Healthcare', 
+    timestamp'2024-10-17 8:00:00', timestamp '2024-10-17 11:00:00');
+    
+    -- conference 3 'ICRA'
+    -- person 5 as the seesion chair
+     insert into sessions values
+    (6, 3, 5, 'Vision-Based Robotic Perception', 
+    timestamp'2025-01-30 9:00:00', timestamp '2025-01-30 10:00:00');
+    
+     insert into sessions values
+    (7, 3, 5, 'Workshop', 
+    timestamp'2025-02-02 9:00:00', timestamp '2025-02-02 14:00:00');
+    
+    -- conference 4 'APS March Meeting'
+    -- person 6 as the session chair 
+     insert into sessions values
+    (8, 4, 6, 'Quantum Physics', 
+    timestamp'2025-03-04 11:00:00', timestamp '2025-03-04 12:00:00');
+    
+    -- person 2 as the session chair 
+    insert into sessions values
+    (9, 4,2, 'Nanophotonics and Plasmonics', 
+    timestamp'2025-03-06 11:00:00', timestamp '2025-03-06 12:00:00');
+    
+    -- conference 5 'ICA'
+    -- person 1 as the session chair 
+    insert into sessions values
+    (10, 5,1, 'Social Media and Political Communication', 
+    timestamp'2025-05-25 7:00:00', timestamp '2025-05-25 10:00:00');
+    
+    -- person 3 as the session chair 
+    insert into sessions values
+    (11, 5,1, 'Poster Session', 
+    timestamp'2025-05-26 7:00:00', timestamp '2025-05-26 09:00:00');
+    
+   
+    -- role table
+    create table roles
+    (personid int,
+     cid int,
+     role varchar(20),
+     foreign key(personid) references person (personid),
+     foreign key(cid) references conference (cid));
+     
+     --  conference 1
+     -- person 1
+     insert into roles values 
+     (1,1, 'organizer');
+     -- person 2
+     insert into roles values 
+     (2,1, 'reviewer');
+     -- person 3
+      insert into roles values 
+     (3,1, 'author');
+     insert into roles values 
+     (3,1, 'participant');
+
+     -- conference 2
+     --person 1
+     insert into roles values 
+     (1,2,'author');
+     --person 4
+      insert into roles values 
+     (4,2,'reviewer');
+     -- person 5
+      insert into roles values 
+     (5,2,'organizer');
+     
+     -- conference 3
+     -- person 5
+      insert into roles values 
+      (5,3, 'participant');
+      -- person 6
+      insert into roles values 
+      (6,3,'organizer');
+      -- person 4
+      insert into roles values 
+      (4,3,'author');
+      -- person 2
+      insert into roles values 
+      (2,3,'reviewer');
+       
+     -- conference 4 
+     -- person 1
+      insert into roles values 
+      (1,4,'organizer');
+      -- person 3
+      insert into roles values 
+      (3,4,'author');
+      -- person 4
+      insert into roles values 
+      (4,4,'reviewer');
+      
+     -- conference 5
+     -- person 2
+      insert into roles values 
+      (2,5,'organizer');
+      -- person 6
+      insert into roles values 
+      (6,5,'author');
+      insert into roles values 
+      (6,5,'reviewer'); -- author is reviwer themselves 
+    
+
+create table paper 
+  (paperid int,
+   ptitle varchar(100),
+   cid int,
+   submittime timestamp,
+   avg_review_score number,
+   status int, -- 1:submitted 2: under review 3: accepected 4: rejcted 5: camera ready received 
+   sid int,
+   primary key(paperid),
+   foreign key(cid) references conference(cid),
+   foreign key(sid) references sessions (sid));
+   
+   -- paper for conference 1
+   insert into paper values 
+    (1,'Deploying artificial intelligence for climate change adaptation',1,
+    timestamp'2024-01-01 13:00:00', 6,3,3);
+    
+    insert into paper values (6,'AI in geographic',1,timestamp '2024-01-03 12:00:00', 
+    null,3,3);
+    
+   -- paper for conference 2
+    insert into paper values 
+   (2, 'Towards the Use of Big Data in Healthcare: A Literature Review', 2,
+   timestamp '2024-4-30 9:00:00', null, 1,null);
+   
+   -- paper for conference 3
+    insert into paper values 
+    (3, 'Robots: The Use in Everyday Tasks', 3, timestamp'2024-07-02 12:00:00', 
+    7, 5,6);
+    
+    -- paper for conference 4 
+    insert into paper values 
+    (4, 'Investigating Quantum Superpositions in Mesoscopic Systems', 4, 
+    timestamp'2024-09-15 12:30:00', null, 3,null);
+    
+    --  paper for conference 5
+    insert into paper values 
+    (5, 'How Social Media Shapes Social Norms and Identity Formation', 5, 
+    timestamp'2024-12-09 19:30:00', 8, 2,null);
+    
+-- author table
+create table author
+  (paperid int,
+   personid int, -- user who is an author 
+   author_order int, -- 1: first, 2:second 
+   primary key(personid,paperid),
+   foreign key(personid) references person(personid),
+   foreign key(paperid) references paper(paperid)
+   );
+   
+   -- papaer 1
+   insert into author values 
+   (1, 3,1);
+
+    -- paper 2
+    insert into author values 
+   (2, 1,1);
+   -- paper 3
+    insert into author values 
+   (3, 4,1);
+   -- paper 4
+    insert into author values 
+   (4, 3,1);
+   -- paper 5
+    insert into author values 
+   (5, 6,1);
+   
+   -- paper 6
+    insert into author values 
+   (6, 3,1);
+   
+-- topic table
+create table topic 
+    (tid int,
+     tname varchar(50),
+     primary key(tid));
+     
+     insert into topic values 
+     (1,'AI');
+     
+     insert into topic values 
+     (2,'Quantum Physics');
+     
+     insert into topic values
+     (3, 'Health Care');
+     
+    insert into topic values 
+     (4, 'Climate Change');
+     
+    insert into topic values
+     (5, 'Robotics');
+     
+    insert into topic values
+     (6, 'Social Media and Communication');
+     
+    insert into topic values 
+     (7, 'Nanotechnology');
+
+-- papertopic table 
+-- connect paper and topic together 
+create table papertopic 
+    (paperid int, 
+     tid int,
+     foreign key(paperid) references paper(paperid),
+     foreign key(tid) references topic(tid));
+
+     -- paper 1
+     insert into papertopic values (1, 1);
+     insert into papertopic values (1, 4);
+     
+     -- paper 2
+     insert into papertopic values (2, 3);
+     
+     -- paper 3
+     insert into papertopic values (3, 5);
+     
+     -- paper 4 
+     insert into papertopic values (4, 2);
+     
+     -- paper 5
+     insert into papertopic values (5,6);
+     
+     --paper 6
+     insert into papertopic values (6,1);
+     
+     
+-- bid table
+create table bid 
+    (bidid int,
+     personid int, -- person who is a reviewer 
+     paperid int,
+     primary key(personid,paperid),
+     foreign key(personid) references person(personid),
+     foreign key(paperid) references paper(paperid));
+     
+     -- personid 2
+     insert into bid values 
+     (1,2,1);
+     insert into bid values 
+     (2,2,2);
+     
+     -- personid 4
+     insert into bid values 
+     (3,4,4);
+     insert into bid values 
+     (5,4,5);
+     
+     -- personid 6
+     insert into bid values 
+     (4,6,4);
+    
+-- review table
+create table review
+    (rvid int,
+     personid int, -- person who is a reviewer 
+     paperid int,
+     review_score number,
+     comments varchar(100),
+     review_upload_time timestamp,
+     primary key(rvid),
+     foreign key(personid) references person(personid),
+     foreign key(paperid) references paper(paperid));
+     
+     -- personid 2, paper 1
+     insert into review values 
+     (1,2,1,6, 'Good points, but need more evidence', 
+     timestamp '2024-01-03 7:00:00');
+     
+     -- personid 2, paper 3
+     insert into review values 
+     (2,2,3,7, 'Excellent value', timestamp '2024-07-05 8:00:00');
+     
+     -- personid 4, paper 2
+     insert into review values 
+     (3,4,2,null, null, null);
+     
+     -- person4, paper 4
+     insert into review values 
+     (4,4,4,null, null, null);
+     
+    -- personid 6 paper 5
+     insert into review values 
+     (5,6,5,8, 'An unique topic', timestamp'2024-12-12 8:30:00');
+    -- personid 6 paper 6 
+     insert into review values 
+     (6,6,6,null, null, null);
+    
+     
+--registration table 
+create table registration 
+    (rsid int,
+     cid int,
+     personid int,
+     registration_fee number,
+     payment_date date,
+     payment_status int, -- 1: paid, 2: not paid 
+     primary key(rsid),
+     foreign key(cid) references conference(cid),
+     foreign key(personid) references person(personid)
+     );
+     
+     insert into registration values 
+     (1,1,3,200, date '2024-04-01',1);
+     
+     insert into registration values 
+     (2,2,4,1000, date '2024-08-17',1);
+     
+     insert into registration values 
+     (3,3,5,300, date '2024-11-30',1);
+     
+     insert into registration values 
+     (4,4,3,200, date '2025-01-04',2);
+     
+      insert into registration values 
+     (5,5,6,700, date '2025-03-31',1);
+     
+     
+-- message table 
+create table message 
+    (mid int,
+     personid int,
+     mtime timestamp,
+     mbody varchar(100),
+     primary key(mid),
+     foreign key(personid) references person(personid));
+    
+    insert into message values 
+    (1, 1, timestamp '2024-06-01 09:40:00', 'I will be there soon.');
+    
+    insert into message values 
+    (2, 1, timestamp '2024-06-01 10:05:00', 'System is not working.');
+    
+    insert into message values 
+    (3, 2, timestamp '2024-06-05 9:01:00', 'A smooth start.');
+    
+    insert into message values 
+    (4, 3, timestamp '2024-10-15 12:18:00', 'Please send someone to fix the sound player.');
+    
+    insert into message values 
+    (5, 4, timestamp '2024-10-17 11:05:00', 'What a great session.');
